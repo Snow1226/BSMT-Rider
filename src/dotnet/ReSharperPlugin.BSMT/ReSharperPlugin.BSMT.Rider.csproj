@@ -10,10 +10,12 @@
 
     <PropertyGroup>
         <TargetFramework>net48</TargetFramework>
+        <TargetFramework Condition="'$(RiderHome)' != ''">net10.0</TargetFramework>
         <AssemblyName>ReSharperPlugin.BSMT</AssemblyName>
         <RootNamespace>$(AssemblyName)</RootNamespace>
         <IsPackable>false</IsPackable>
         <DefineConstants>$(DefineConstants);RIDER</DefineConstants>
+        <DefineConstants Condition="'$(RiderHome)' != ''">$(DefineConstants);RIDER_263</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
@@ -25,7 +27,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="JetBrains.Rider.SDK" Version="$(SdkVersion)" />
+        <PackageReference Condition="'$(RiderHome)' == ''" Include="JetBrains.Rider.SDK" Version="$(SdkVersion)" />
+        <Reference Condition="'$(RiderHome)' != ''" Include="$(RiderHome)\lib\ReSharperHost\JetBrains*.dll" Private="false" />
     </ItemGroup>
 
     <!-- TODO: uncomment for xaml icons -->

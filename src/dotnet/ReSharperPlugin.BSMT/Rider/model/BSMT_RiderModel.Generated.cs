@@ -91,7 +91,11 @@ namespace ReSharperPlugin.BSMT_Rider.Rider.Model
     
     public BSMT_RiderModel(Lifetime lifetime, IProtocol protocol) : this()
     {
+#if RIDER_263
+      Identify(protocol.Identities, protocol.Identities.Mix(RdId.Root, "BSMT_RiderModel"), stable: true);
+#else
       Identify(protocol.Identities, RdId.Root.Mix("BSMT_RiderModel"));
+#endif
       this.BindTopLevel(lifetime, protocol, "BSMT_RiderModel");
     }
     

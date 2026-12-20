@@ -30,7 +30,7 @@ object BeatSaberUtils {
             if (location !is RdCustomLocation) {
                 return@mapNotNull null
             }
-            if (!location.customLocation.endsWith(".csproj")) {
+            if (!location.customLocation.value.endsWith(".csproj")) {
                 return@mapNotNull null
             }
             if (projectData.descriptor !is RdProjectDescriptor) {
@@ -38,7 +38,7 @@ object BeatSaberUtils {
             }
 
             val projectRdData: RdProjectDescriptor = projectData.descriptor as RdProjectDescriptor
-            val csprojFile = File(location.customLocation)
+            val csprojFile = File(location.customLocation.value)
 
             val projFolder = File(projectRdData.baseDirectory ?: csprojFile.parent)
 

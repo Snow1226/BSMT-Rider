@@ -13,6 +13,7 @@
   </description>
 
   <depends>com.intellij.modules.rider</depends>
+  <depends>com.intellij.xml</depends>
 
   <extensions defaultExtensionNs="com.intellij">
     <applicationService serviceImplementation="com.github.fernthedev.bsmt_rider.settings.AppSettingsState"/>

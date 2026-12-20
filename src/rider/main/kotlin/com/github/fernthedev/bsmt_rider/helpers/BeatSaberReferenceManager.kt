@@ -1,6 +1,5 @@
 package com.github.fernthedev.bsmt_rider.helpers
 
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.github.fernthedev.bsmt_rider.dialogue.BeatSaberReferencesDialogue
 import com.github.fernthedev.bsmt_rider.settings.getBeatSaberSelectedDir
 import com.github.fernthedev.bsmt_rider.xml.ReferenceXML
@@ -48,7 +47,7 @@ class BeatSaberReferenceManager(
                 if (it.subTags.isNotEmpty()) {
                     val text = it.text
 
-                    val ref = ProjectUtils.xmlParser.readValue<ReferenceXML>(text)
+                    val ref = ProjectUtils.xmlParser.readValue(text, ReferenceXML::class.java)
 
                     refs.add(ref)
                 }
@@ -114,7 +113,7 @@ class BeatSaberReferenceManager(
         val projectLocation = projectRdData.location as RdCustomLocation
 
         val csprojFile: VirtualFile = readActionBlocking {
-            VfsUtil.findFileByIoFile(File(projectLocation.customLocation), true)!!
+            VfsUtil.findFileByIoFile(File(projectLocation.customLocation.value), true)!!
         }
 
         val csprojFileXML = readActionBlocking {
@@ -174,4 +173,3 @@ class BeatSaberReferenceManager(
         )
     }
 }
-
