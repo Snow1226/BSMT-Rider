@@ -15,7 +15,6 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.backend.workspace.WorkspaceModel
 import com.intellij.psi.PsiManager
-import com.intellij.psi.XmlElementFactory
 import com.intellij.psi.xml.XmlFile
 import com.intellij.psi.xml.XmlTag
 import com.jetbrains.rdclient.util.idea.toIOFile
@@ -27,7 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.collections.ArrayList
 import kotlin.io.path.Path
 import kotlin.io.path.nameWithoutExtension
 
@@ -35,74 +33,6 @@ import kotlin.io.path.nameWithoutExtension
 class BeatSaberReferenceManager(
     val project: Project, val scope: CoroutineScope
 ) {
-
-    private suspend fun getReferences(itemGroup: XmlTag): List<ReferenceXML> {
-        val refs = ArrayList<ReferenceXML>()
-
-        val empty = readActionBlocking { itemGroup.isEmpty }
-        if (empty) return emptyList()
-
-        readActionBlocking {
-            itemGroup.subTags.filter{ it.name == "Reference" }.forEach {
-                if (it.subTags.isNotEmpty()) {
-                    val text = it.text
-
-                    val ref = ProjectUtils.xmlParser.readValue(text, ReferenceXML::class.java)
-
-                    refs.add(ref)
-                }
-            }
-        }
-
-        return refs
-    }
-
-
-    private suspend fun writeReferences(
-        csprojFile: VirtualFile,
-        itemGroupParam: XmlTag,
-        itemGroupRoot: XmlTag,
-        refsToAdd: List<ReferenceXML>,
-        project: Project,
-        projectData: ProjectModelEntity
-    ) {
-        // add to root if not already
-        val itemGroup = when {
-            itemGroupRoot.subTags.contains(itemGroupParam) -> itemGroupParam
-            else -> itemGroupRoot.addSubTag(itemGroupParam, false)
-        }
-
-        readAction {
-            require(itemGroup.isWritable) { "Cannot write to tag!" }
-            require(itemGroup.containingFile.isWritable) { "Cannot write to file!" }
-        }
-        
-        val references = itemGroup.subTags.filter { it.name == "Reference" }
-        val subTags = references.map { it.copy() as XmlTag }.toMutableList()
-
-        // I hate this
-        // This allows for undo
-        WriteCommandAction.runWriteCommandAction(project, "Add References", null, {
-            refsToAdd.forEach { ref ->
-                val tag = itemGroup.createChildTag("Reference", null, ref.toXMLNoRoot().replace("\r\n", "\n"), false);
-
-                val includeName = Path(ref.stringHintPath!!).nameWithoutExtension
-
-                val include = includeName.replace("\r\n", "\n")
-                tag.setAttribute("Include", include)
-
-                subTags.add(tag)
-            }
-
-            references.forEach { it.delete() }
-            subTags.sortedBy { it.getAttributeValue("Include")?.lowercase() }.forEach {
-                itemGroup.addSubTag(it, false)
-            }
-        })
-
-        project.service<ProjectUtils>().refreshProjectManually(listOf(projectData), listOf(csprojFile.toIOFile()))
-
-    }
 
     suspend fun askToAddReferences(projectName: String) {
         require(!ApplicationManager.getApplication().isDispatchThread)
@@ -116,27 +46,14 @@ class BeatSaberReferenceManager(
             VfsUtil.findFileByIoFile(File(projectLocation.customLocation.value), true)!!
         }
 
-        val csprojFileXML = readActionBlocking {
-            PsiManager.getInstance(project).findFile(csprojFile) as XmlFile
-        }
-
-        val itemGroup = readActionBlocking {
-            // I hate PSI
-            val groups = csprojFileXML.document?.rootTag?.findSubTags("ItemGroup")
-
-            when (val foundItemGroup =
-                groups?.firstOrNull { itemGroup -> itemGroup.subTags.any { it.name == "Reference" } }) {
-                null -> {
-                    XmlElementFactory.getInstance(project).createTagFromText("<ItemGroup></ItemGroup>")
-                }
-
-                else -> {
-                    foundItemGroup
+        val refs = readAction {
+            val root = projectRoot(csprojFile)
+            root.findSubTags("ItemGroup").flatMap { group ->
+                group.findSubTags("Reference").mapNotNull { tag ->
+                    tag.findFirstSubTag("HintPath")?.value?.trimmedText?.let { ReferenceXML(it, false) }
                 }
             }
         }
-
-        val refs = getReferences(itemGroup)
 
         // Find beat saber dir
         val path = project.getBeatSaberSelectedDir()
@@ -168,8 +85,28 @@ class BeatSaberReferenceManager(
             ReferenceXML(hintPath, private)
         }
 
-        writeReferences(
-            csprojFile, itemGroup, csprojFileXML.document?.rootTag!!, xmlRefsFromDialogue, project, projectData
-        )
+        withContext(Dispatchers.EDT) {
+            WriteCommandAction.runWriteCommandAction(project, "Add References", null, {
+                // Resolve PSI again after the dialog, as the project file may have changed.
+                val root = projectRoot(csprojFile)
+                val group = root.findSubTags("ItemGroup").firstOrNull {
+                    it.getAttribute("Condition") == null && it.findFirstSubTag("Reference") != null
+                } ?: root.addSubTag(root.createChildTag("ItemGroup", root.namespace, null, false), false)
+
+                for (ref in xmlRefsFromDialogue) {
+                    val hint = requireNotNull(ref.stringHintPath)
+                    val tag = group.createChildTag("Reference", group.namespace, null, false)
+                    tag.setAttribute("Include", Path(hint).nameWithoutExtension)
+                    tag.addSubTag(tag.createChildTag("HintPath", tag.namespace, null, false), false).value.text = hint
+                    tag.addSubTag(tag.createChildTag("Private", tag.namespace, "false", false), false)
+                    group.addSubTag(tag, false)
+                }
+            }, projectRoot(csprojFile).containingFile)
+        }
+        project.service<ProjectUtils>().refreshProjectManually(listOf(projectData), listOf(csprojFile.toIOFile()))
     }
+
+    private fun projectRoot(file: VirtualFile): XmlTag =
+        (PsiManager.getInstance(project).findFile(file) as? XmlFile)?.rootTag
+            ?: error("Cannot read project XML: ${file.path}")
 }

@@ -30,6 +30,9 @@ $compiler = @(
     Get-MavenJar org.jetbrains annotations 26.0.2
 )
 $libs = @(
+    Get-MavenJar com.fasterxml.jackson.core jackson-annotations 2.18.4
+    Get-MavenJar com.fasterxml.jackson.core jackson-core 2.18.4
+    Get-MavenJar com.fasterxml.jackson.core jackson-databind 2.18.4
     Get-MavenJar com.fasterxml.jackson.dataformat jackson-dataformat-xml 2.18.4
     Get-MavenJar com.fasterxml.woodstox woodstox-core 7.1.0
     Get-MavenJar org.codehaus.woodstox stax2-api 4.2.2
